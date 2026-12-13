@@ -57,6 +57,35 @@ Get-NetTCPConnection -LocalPort 8765 -State Listen |
   ForEach-Object { Stop-Process -Id $_.OwningProcess }
 ```
 
+## Start automatically at logon
+
+A per-user scheduled task can start the server after sign-in. It launches the built server through a hidden wrapper, so no console window appears.
+
+Files (created outside the repository):
+
+- `%LOCALAPPDATA%\Gitdeck\start-gitdeck.ps1` — skips when port 8765 is already in use, sets `GH_AUTH_MODE=gh-cli`, runs `node dist/server.js`.
+- `%LOCALAPPDATA%\Gitdeck\start-gitdeck.vbs` — starts the PowerShell script with no window and waits for it, so the task tracks the server's lifetime.
+- Logs: `%LOCALAPPDATA%\Gitdeck\logs\launcher.log`, `server.out.log`, `server.err.log`.
+
+Register the task (current user, no administrator required):
+
+```powershell
+$vbs = Join-Path $env:LOCALAPPDATA "Gitdeck\start-gitdeck.vbs"
+$action = New-ScheduledTaskAction -Execute "C:\Windows\System32\wscript.exe" -Argument ('"' + $vbs + '"')
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$trigger.Delay = "PT20S"
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -DontStopOnIdleEnd -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) `
+  -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+Register-ScheduledTask -TaskName "Gitdeck" -Description "Start the Gitdeck local dashboard at logon" `
+  -Action $action -Trigger $trigger -Settings $settings -Principal $principal
+```
+
+Manage it with `Get-ScheduledTask -TaskName Gitdeck`, `Start-ScheduledTask -TaskName Gitdeck`, `Stop-ScheduledTask -TaskName Gitdeck`, `Disable-ScheduledTask -TaskName Gitdeck`, or remove it entirely with `Unregister-ScheduledTask -TaskName Gitdeck`.
+
+The task runs `dist/server.js`, so run `npm run build` after updating the source; the running instance keeps the old bundle until it is restarted.
+
 ## Development mode
 
 ```powershell
