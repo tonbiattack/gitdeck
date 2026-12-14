@@ -86,6 +86,39 @@ Manage it with `Get-ScheduledTask -TaskName Gitdeck`, `Start-ScheduledTask -Task
 
 The task runs `dist/server.js`, so run `npm run build` after updating the source; the running instance keeps the old bundle until it is restarted.
 
+## Launch from Windows Search
+
+A Start menu shortcut named **Gitdeck** makes the dashboard searchable from the Start menu and the Run dialog. It opens the UI in a dedicated Chrome app window (chromeless), starting the server first when it is not running.
+
+Files (created outside the repository):
+
+- `%LOCALAPPDATA%\Programs\Gitdeck\open-gitdeck.vbs` — waits for `http://127.0.0.1:8765/api/auth/status`, asks the `Gitdeck` scheduled task to start the server when needed, then opens Chrome with `--app=http://127.0.0.1:8765/` (falls back to the default browser when Chrome is not installed).
+- `%LOCALAPPDATA%\Programs\Gitdeck\gitdeck.cmd` — shim so `gitdeck` also works from a terminal once the folder is on `PATH`.
+- `%LOCALAPPDATA%\Programs\Gitdeck\gitdeck.ico` — shortcut icon.
+- `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Gitdeck.lnk` — the shortcut itself.
+
+Recreate the shortcut:
+
+```powershell
+$dir = Join-Path $env:LOCALAPPDATA "Programs\Gitdeck"
+$lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Gitdeck.lnk"
+$ws = New-Object -ComObject WScript.Shell
+$sc = $ws.CreateShortcut($lnk)
+$sc.TargetPath = "$env:WINDIR\System32\wscript.exe"
+$sc.Arguments = '"' + (Join-Path $dir "open-gitdeck.vbs") + '"'
+$sc.WorkingDirectory = $dir
+$sc.Description = "Gitdeck - local dashboard for GitHub repositories, issues and pull requests"
+$sc.IconLocation = (Join-Path $dir "gitdeck.ico") + ",0"
+$sc.Save()
+
+$userPath = [Environment]::GetEnvironmentVariable("PATH", "User")
+if ($userPath -notlike "*$dir*") {
+  [Environment]::SetEnvironmentVariable("PATH", "$dir;$userPath", "User")
+}
+```
+
+Windows Search indexes Start menu shortcuts, so the entry appears after the index catches up. Remove it by deleting the `.lnk`; the files under `%LOCALAPPDATA%\Programs\Gitdeck` can be deleted separately.
+
 ## Development mode
 
 ```powershell
